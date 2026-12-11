@@ -1,0 +1,21 @@
+# Secrets. Never commit a real API key.
+.env
+.streamlit/secrets.toml
+
+# Virtual environment
+venv/
+.venv/
+
+# Generated index, chat database, sample downloads, and logs
+data/
+logs/
+
+# Python cache and test cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.mypy_cache/
+
+# macOS
+.DS_Store

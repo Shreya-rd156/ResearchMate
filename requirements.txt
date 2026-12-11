@@ -1,0 +1,19 @@
+# Versions pinned after a successful install on macOS arm64, Python 3.11.15.
+# Install with the project virtual environment:
+#   python3.11 -m venv venv
+#   source venv/bin/activate
+#   pip install -r requirements.txt
+
+streamlit==1.68.0
+pymupdf==2.2
+sentence-transformers==6.3.0
+faiss-cpu==1.16.1
+pandas==3.1.2
+python-dotenv==1.2.4
+pytest==9.2.0
+google-genai==3.9.0
+
+# Installed because sentence-transformers and faiss need them.
+# Pinned so a later install does not silently change them.
+torch==2.15.0
+numpy==2.4.6

@@ -1,0 +1,30 @@
+# ResearchMate theme and app defaults.
+# These values are the design system's foundation; ui/styles.css adds the
+# component-level styling on top.
+
+[theme]
+base = "light"
+primaryColor = "#4F46E5"
+backgroundColor = "#F8FAFC"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#0F172A"
+borderColor = "#E2E8F0"
+linkColor = "#4F46E5"
+greenColor = "#16A34A"
+redColor = "#DC2626"
+orangeColor = "#D97706"
+baseRadius = "12px"
+buttonRadius = "10px"
+showWidgetBorder = true
+showSidebarBorder = true
+# Streamlit loads this remote CSS file so Inter is used across the whole app.
+# The local CSS also sets a system-font fallback for offline use.
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap, sans-serif"
+
+[client]
+# Hide developer tools in the toolbar and keep raw tracebacks out of the page.
+toolbarMode = "minimal"
+showErrorDetails = "none"
+
+[browser]
+gatherUsageStats = false
