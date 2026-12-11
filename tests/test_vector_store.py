@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +23,7 @@ def _chunk(text: str, index: int, page: int = 1) -> Chunk:
         chunk_index=index,
         text=text,
         char_count=len(text),
+        section="Methods",
     )
 
 
@@ -44,9 +46,28 @@ def test_search_returns_best_match_with_metadata():
     assert len(hits) == 2
     assert hits[0].chunk.text == "alpha passage"
     assert hits[0].score == pytest.approx(1.0)
+    assert hits[0].vector_index == 0
     assert hits[0].chunk.page_number == 1
     assert hits[1].chunk.text == "beta passage"
     assert hits[1].score == pytest.approx(0.0)
+    assert hits[1].vector_index == 1
+
+
+def test_reconstruct_returns_normalised_vectors_for_mmr():
+    store = _store()
+
+    vectors = store.reconstruct([0, 1])
+
+    assert vectors.shape == (2, 2)
+    assert np.allclose(np.linalg.norm(vectors, axis=1), 1.0)
+    assert np.allclose(vectors[0], np.array([1.0, 0.0], dtype=np.float32))
+
+
+def test_reconstruct_rejects_out_of_range_indices():
+    store = _store()
+
+    with pytest.raises(ValueError, match="outside"):
+        store.reconstruct([99])
 
 
 def test_vectors_and_queries_are_normalised_for_cosine_similarity():
@@ -87,6 +108,8 @@ def test_save_and_load_round_trip(tmp_path):
     assert loaded.model_name == "fake-model"
     assert loaded.dimension == 2
     assert loaded.chunks == store.chunks
+    assert loaded.chunks[0].section == "Methods"
+    assert loaded.chunks[0].file_hash == "hash"
     assert loaded.paper_hashes == ["hash"]
     assert loaded.paper_meta == [{"file_hash": "hash", "title": "Paper"}]
     assert loaded.search(np.array([1.0, 0.0], dtype=np.float32))[0].chunk.text == "alpha passage"
@@ -129,9 +152,9 @@ def test_paper_hashes_are_unique_and_keep_library_order():
         _chunk("beta", 1),
         _chunk("gamma", 2),
     ]
-    chunks[0] = Chunk(**{**chunks[0].to_dict(), "paper_hash": "one"})
-    chunks[1] = Chunk(**{**chunks[1].to_dict(), "paper_hash": "two"})
-    chunks[2] = Chunk(**{**chunks[2].to_dict(), "paper_hash": "one"})
+    chunks[0] = replace(chunks[0], paper_hash="one")
+    chunks[1] = replace(chunks[1], paper_hash="two")
+    chunks[2] = replace(chunks[2], paper_hash="one")
     store = VectorStore(
         chunks,
         np.ones((3, 2), dtype=np.float32),

@@ -14,6 +14,8 @@ def _clear_settings_env(monkeypatch) -> None:
         "TOP_K",
         "TEMPERATURE",
         "SIMILARITY_THRESHOLD",
+        "MMR_LAMBDA",
+        "MMR_CANDIDATE_K",
         "CHUNK_SIZE",
         "CHUNK_OVERLAP",
         "MAX_HISTORY_TURNS",
@@ -37,6 +39,9 @@ def test_defaults_when_environment_is_empty(monkeypatch):
     assert settings.gemini_api_key == ""
     assert settings.gemini_key_configured is False
     assert settings.top_k == 5
+    assert settings.similarity_threshold == 0.35
+    assert settings.mmr_lambda == 0.6
+    assert settings.mmr_candidate_k == 20
     assert settings.chunk_size == 900
     assert settings.chunk_overlap == 150
     assert settings.log_file.name == "app.log"
@@ -91,3 +96,27 @@ def test_bad_number_is_rejected(monkeypatch):
         assert "TOP_K" in str(exc)
     else:
         raise AssertionError("Expected a bad TOP_K value to be rejected.")
+
+
+def test_bad_mmr_settings_are_rejected(monkeypatch):
+    _clear_settings_env(monkeypatch)
+    monkeypatch.setenv("MMR_LAMBDA", "1.5")
+    config.reset_settings()
+
+    try:
+        config.get_settings()
+    except ValueError as exc:
+        assert "MMR_LAMBDA" in str(exc)
+    else:
+        raise AssertionError("Expected a bad MMR_LAMBDA value to be rejected.")
+
+    _clear_settings_env(monkeypatch)
+    monkeypatch.setenv("MMR_CANDIDATE_K", "0")
+    config.reset_settings()
+
+    try:
+        config.get_settings()
+    except ValueError as exc:
+        assert "MMR_CANDIDATE_K" in str(exc)
+    else:
+        raise AssertionError("Expected a bad MMR_CANDIDATE_K value to be rejected.")

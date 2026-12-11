@@ -49,3 +49,7 @@ class IndexingError(ResearchMateError):
 
 class EmbeddingError(IndexingError):
     """The embedding model could not load or could not encode the chunks."""
+
+
+class RetrievalError(ResearchMateError):
+    """A question could not be turned into ranked, citation-ready passages."""

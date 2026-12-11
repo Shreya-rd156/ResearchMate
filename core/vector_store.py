@@ -37,6 +37,7 @@ _CHUNK_FIELDS = {
     "chunk_index",
     "text",
     "char_count",
+    "section",
 }
 
 
@@ -46,6 +47,7 @@ class SearchHit:
 
     chunk: Chunk
     score: float
+    vector_index: int = -1
 
 
 class VectorStore:
@@ -124,8 +126,26 @@ class VectorStore:
         for score, index in zip(scores[0], indices[0]):
             if index < 0:
                 continue
-            hits.append(SearchHit(chunk=self.chunks[int(index)], score=float(score)))
+            hits.append(
+                SearchHit(
+                    chunk=self.chunks[int(index)],
+                    score=float(score),
+                    vector_index=int(index),
+                )
+            )
         return hits
+
+    def reconstruct(self, indices: list[int]) -> np.ndarray:
+        """Return the stored vectors for the given FAISS row numbers."""
+        if not indices:
+            return np.empty((0, self.dimension), dtype=np.float32)
+        rows = np.empty((len(indices), self.dimension), dtype=np.float32)
+        for position, index in enumerate(indices):
+            row = int(index)
+            if row < 0 or row >= len(self.chunks):
+                raise ValueError(f"Vector index {row} is outside the store.")
+            self.index.reconstruct(row, rows[position])
+        return rows
 
     def save(self, directory: Path) -> None:
         """Write the FAISS index, chunk metadata and a small manifest."""
@@ -182,10 +202,7 @@ class VectorStore:
             raise IndexingError("The saved chunk metadata is not a list.")
 
         try:
-            chunks = [
-                Chunk(**{key: item[key] for key in _CHUNK_FIELDS})
-                for item in chunk_payload
-            ]
+            chunks = [_chunk_from_payload(item) for item in chunk_payload]
         except (KeyError, TypeError, ValueError) as exc:
             raise IndexingError("The saved chunk metadata is damaged.") from exc
 
@@ -215,6 +232,15 @@ def clear_index_files(directory: Path) -> None:
             (directory / name).unlink()
         except FileNotFoundError:
             continue
+
+
+def _chunk_from_payload(item: dict) -> Chunk:
+    """Rebuild a chunk from saved JSON, tolerating older index files."""
+    fields = {key: item[key] for key in _CHUNK_FIELDS if key in item}
+    fields.setdefault("section", "")
+    if "paper_hash" not in fields:
+        fields["paper_hash"] = item.get("file_hash", "")
+    return Chunk(**fields)
 
 
 def _write_json_atomic(path: Path, payload) -> None:

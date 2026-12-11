@@ -41,6 +41,7 @@ def test_short_page_becomes_one_chunk_with_citation_metadata():
     assert len(chunks) == 1
     chunk = chunks[0]
     assert chunk.paper_hash == paper["file_hash"]
+    assert chunk.file_hash == paper["file_hash"]
     assert chunk.paper_name == "sample.pdf"
     assert chunk.title == "A Sample Paper"
     assert chunk.page_number == 1
@@ -48,6 +49,9 @@ def test_short_page_becomes_one_chunk_with_citation_metadata():
     assert chunk.chunk_id == "aaaaaaaaaaaa-p1-c0"
     assert chunk.text == "A short abstract about retrieval augmented generation."
     assert chunk.char_count == len(chunk.text)
+    assert chunk.section == "Body"
+    assert chunk.to_dict()["file_hash"] == paper["file_hash"]
+    assert chunk.to_dict()["section"] == "Body"
 
 
 def test_long_pages_are_split_per_page_with_overlap():
@@ -122,3 +126,70 @@ def test_page_numbers_fall_back_to_position():
     chunks = chunk_paper(paper)
 
     assert chunks[0].page_number == 1
+
+
+def test_common_section_headings_are_detected_and_preserved():
+    paper = _paper(
+        [
+            (
+                1,
+                "Attention Is All You Need\n"
+                "Alice and Bob\n"
+                "Abstract\n"
+                "We propose a retrieval method for research papers. "
+                "The method is simple and effective. "
+                "Experiments show strong results. "
+                "\n1. Introduction\n"
+                "Retrieval augmented generation combines search with language models. "
+                "It grounds answers in source documents. "
+                "This paper studies that pipeline. "
+                "\n2. Methods\n"
+                "We embed passages and search a FAISS index. "
+                "The index stores normalised vectors. "
+                "We keep page metadata. "
+                "\n3. Results\n"
+                "The method improves accuracy on the benchmark. "
+                "It also reduces unsupported answers. "
+                "The gains are consistent. "
+                "\n4. Conclusion\n"
+                "Retrieval helps language models use evidence. "
+                "Future work should add citations.",
+            )
+        ]
+    )
+
+    chunks = chunk_paper(paper, chunk_size=900, chunk_overlap=150)
+
+    assert [chunk.section for chunk in chunks] == [
+        "Front Matter",
+        "Abstract",
+        "Introduction",
+        "Methods",
+        "Results",
+        "Conclusion",
+    ]
+    assert chunks[0].text.startswith("Attention Is All You Need")
+    assert chunks[1].text.startswith("Abstract")
+    assert all(len(chunk.chunk_id) > 0 for chunk in chunks)
+
+
+def test_section_carries_to_the_next_page_without_a_heading():
+    paper = _paper(
+        [
+            (1, "1. Methods\nWe embed text and search a vector index. " * 4),
+            (2, "The same method continues on this page. " * 4),
+        ]
+    )
+
+    chunks = chunk_paper(paper, chunk_size=900, chunk_overlap=150)
+
+    assert {chunk.section for chunk in chunks} == {"Methods"}
+    assert {chunk.page_number for chunk in chunks} == {1, 2}
+
+
+def test_pages_without_headings_fall_back_to_body():
+    paper = _paper([(1, "Plain text about a method and its results. " * 4)])
+
+    chunks = chunk_paper(paper, chunk_size=900, chunk_overlap=150)
+
+    assert {chunk.section for chunk in chunks} == {"Body"}

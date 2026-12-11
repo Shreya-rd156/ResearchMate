@@ -3,16 +3,58 @@
 Chunks never cross a page boundary. That rule is what lets the chat cite an
 exact paper and page later. A chunk is a small passage (by default about 900
 characters) with a little overlap so a sentence cut at the end of one chunk
-still appears at the start of the next.
+still appears at the start of the next. Common paper headings are detected so
+each chunk also carries a section name (for example, "Methods").
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass
 
 MIN_CHUNK_CHARS = 20
 _BOUNDARY_FRACTION = 0.7
 _BOUNDARY_SEPARATORS = ("\n\n", ". ", "? ", "! ", ".\n", "?\n", "!\n")
+
+_SECTION_ALIASES = {
+    "abstract": "Abstract",
+    "introduction": "Introduction",
+    "related work": "Related Work",
+    "related works": "Related Work",
+    "related studies": "Related Work",
+    "background": "Background",
+    "literature review": "Literature Review",
+    "problem statement": "Problem Statement",
+    "methodology": "Methodology",
+    "method": "Methods",
+    "methods": "Methods",
+    "materials and methods": "Methods",
+    "approach": "Approach",
+    "proposed method": "Proposed Method",
+    "proposed approach": "Proposed Approach",
+    "system model": "System Model",
+    "experimental setup": "Experimental Setup",
+    "experiments": "Experiments",
+    "experimental results": "Results",
+    "evaluation": "Evaluation",
+    "results": "Results",
+    "results and discussion": "Results and Discussion",
+    "results and limitations": "Results and Limitations",
+    "results and analysis": "Results and Analysis",
+    "discussion": "Discussion",
+    "analysis": "Analysis",
+    "limitations": "Limitations",
+    "limitations and future work": "Limitations and Future Work",
+    "conclusion": "Conclusion",
+    "conclusions": "Conclusion",
+    "summary": "Summary",
+    "future work": "Future Work",
+    "references": "References",
+    "bibliography": "References",
+    "appendix": "Appendix",
+    "acknowledgements": "Acknowledgements",
+    "acknowledgments": "Acknowledgements",
+}
 
 
 @dataclass(frozen=True)
@@ -27,10 +69,18 @@ class Chunk:
     chunk_index: int
     text: str
     char_count: int
+    section: str = ""
+
+    @property
+    def file_hash(self) -> str:
+        """The uploaded file's SHA-256 hash, kept under both field names."""
+        return self.paper_hash
 
     def to_dict(self) -> dict:
         """Return a JSON-friendly representation for the saved index."""
-        return asdict(self)
+        payload = asdict(self)
+        payload["file_hash"] = self.paper_hash
+        return payload
 
 
 def chunk_paper(
@@ -56,6 +106,7 @@ def chunk_paper(
     pages = paper.get("pages") or []
 
     chunks: list[Chunk] = []
+    current_section = "Body"
     for page_index, page in enumerate(pages):
         if not isinstance(page, dict):
             continue
@@ -63,21 +114,94 @@ def chunk_paper(
         if not text:
             continue
         page_number = _as_int(page.get("page_number"), page_index + 1)
-        for piece in _split_text(text, chunk_size, chunk_overlap):
-            chunk_index = len(chunks)
-            chunks.append(
-                Chunk(
-                    chunk_id=f"{file_hash[:12]}-p{page_number}-c{chunk_index}",
-                    paper_hash=file_hash,
-                    paper_name=paper_name,
-                    title=title,
-                    page_number=page_number,
-                    chunk_index=chunk_index,
-                    text=piece,
-                    char_count=len(piece),
+        sections = _split_page_sections(
+            text,
+            default_section=current_section,
+            front_matter_section="Front Matter" if page_index == 0 else None,
+        )
+        for section_name, section_text in sections:
+            for piece in _split_text(section_text, chunk_size, chunk_overlap):
+                chunk_index = len(chunks)
+                chunks.append(
+                    Chunk(
+                        chunk_id=f"{file_hash[:12]}-p{page_number}-c{chunk_index}",
+                        paper_hash=file_hash,
+                        paper_name=paper_name,
+                        title=title,
+                        page_number=page_number,
+                        chunk_index=chunk_index,
+                        text=piece,
+                        char_count=len(piece),
+                        section=section_name,
+                    )
                 )
-            )
+        if sections:
+            current_section = sections[-1][0]
     return chunks
+
+
+def _split_page_sections(
+    text: str,
+    *,
+    default_section: str,
+    front_matter_section: str | None = None,
+) -> list[tuple[str, str]]:
+    """Split a page at detected headings while keeping the heading text."""
+    headings = _find_headings(text)
+    if not headings:
+        return [(default_section, text)]
+
+    sections: list[tuple[str, str]] = []
+    start = 0
+    current_section = default_section
+    is_first_heading = True
+
+    for offset, heading in headings:
+        if offset > start:
+            block = text[start:offset].strip()
+            if block:
+                label = (
+                    front_matter_section
+                    if is_first_heading and front_matter_section
+                    else current_section
+                )
+                sections.append((label, block))
+        current_section = heading
+        start = offset
+        is_first_heading = False
+
+    block = text[start:].strip()
+    if block:
+        sections.append((current_section, block))
+    return sections or [(default_section, text)]
+
+
+def _find_headings(text: str) -> list[tuple[int, str]]:
+    """Return character offsets and canonical names for likely headings."""
+    headings: list[tuple[int, str]] = []
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        name = _heading_name(line.rstrip("\r\n"))
+        if name:
+            headings.append((offset, name))
+        offset += len(line)
+    return headings
+
+
+def _heading_name(raw_line: str) -> str:
+    """Recognise short, standalone academic section headings."""
+    line = re.sub(r"\s+", " ", raw_line).strip()
+    if not line or len(line) > 80:
+        return ""
+
+    line = re.sub(r"^\d+(?:\.\d+)*[.)]?\s+", "", line).strip()
+    if not line:
+        return ""
+
+    candidate = line.rstrip(" .:;-\u2013\u2014")
+    key = re.sub(r"[^a-z0-9 ]+", " ", candidate.lower())
+    key = re.sub(r"\s+", " ", key).strip()
+    return _SECTION_ALIASES.get(key, "")
 
 
 def _split_text(text: str, chunk_size: int, chunk_overlap: int) -> list[str]:

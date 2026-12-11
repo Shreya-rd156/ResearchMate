@@ -80,6 +80,8 @@ class Settings:
     top_k: int
     temperature: float
     similarity_threshold: float
+    mmr_lambda: float
+    mmr_candidate_k: int
     chunk_size: int
     chunk_overlap: int
     max_history_turns: int
@@ -134,6 +136,8 @@ def _load_settings() -> Settings:
     top_k = _int("TOP_K", 5)
     temperature = _float("TEMPERATURE", 0.2)
     similarity_threshold = _float("SIMILARITY_THRESHOLD", 0.35)
+    mmr_lambda = _float("MMR_LAMBDA", 0.6)
+    mmr_candidate_k = _int("MMR_CANDIDATE_K", 20)
     chunk_size = _int("CHUNK_SIZE", 900)
     chunk_overlap = _int("CHUNK_OVERLAP", 150)
     max_history_turns = _int("MAX_HISTORY_TURNS", 5)
@@ -146,6 +150,10 @@ def _load_settings() -> Settings:
         raise ValueError("TEMPERATURE must be between 0 and 2.")
     if not 0.0 <= similarity_threshold <= 1.0:
         raise ValueError("SIMILARITY_THRESHOLD must be between 0 and 1.")
+    if not 0.0 <= mmr_lambda <= 1.0:
+        raise ValueError("MMR_LAMBDA must be between 0 and 1.")
+    if mmr_candidate_k < 1:
+        raise ValueError("MMR_CANDIDATE_K must be at least 1.")
     if chunk_size < 200:
         raise ValueError("CHUNK_SIZE must be at least 200 characters.")
     if chunk_overlap < 0 or chunk_overlap >= chunk_size:
@@ -169,6 +177,8 @@ def _load_settings() -> Settings:
         top_k=top_k,
         temperature=temperature,
         similarity_threshold=similarity_threshold,
+        mmr_lambda=mmr_lambda,
+        mmr_candidate_k=mmr_candidate_k,
         chunk_size=chunk_size,
         chunk_overlap=chunk_overlap,
         max_history_turns=max_history_turns,
